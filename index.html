@@ -137,6 +137,7 @@
 <button class="tab-btn" data-tab="tabPresidentes">Presidentes de Comité</button>
 <button class="tab-btn" data-tab="tabEncuestas">Todas las Encuestas</button>
 <button class="tab-btn" data-tab="tabVotantes">Votantes</button>
+<button class="tab-btn" data-tab="tabFotos">📸 Gestión de Fotos</button>
 </div>
 
 <!-- TAB BLOQUES -->
@@ -305,6 +306,104 @@
 <div id="listaVotantesAdmin" class="list-container"></div>
 </div>
 </div>
+
+<!-- TAB FOTOS (Admin) -->
+<div id="tabFotos" class="tab-content">
+<div class="admin-card">
+<h3><i class="fas fa-search"></i> Buscar Ciudadano para Gestión de Foto</h3>
+<div class="form-row">
+<div class="form-group">
+<label>Buscar por Cédula / Pasaporte</label>
+<input type="text" id="buscarCedulaFoto" placeholder="Ingrese número de documento" onkeypress="if(event.key==='Enter') buscarParaFoto()">
+</div>
+<div class="form-group">
+<label>Buscar por Nombre</label>
+<input type="text" id="buscarNombreFoto" placeholder="Ingrese nombre" onkeypress="if(event.key==='Enter') buscarParaFoto()">
+</div>
+</div>
+<button onclick="buscarParaFoto()" class="btn-primary"><i class="fas fa-search"></i> Buscar</button>
+</div>
+
+<div id="resultadoBusquedaFoto" class="admin-card" style="display:none;">
+<h3><i class="fas fa-user"></i> Ciudadano Encontrado</h3>
+<div id="infoCiudadanoFoto" class="votacion-card" style="margin:15px 0;"></div>
+
+<div class="form-group" style="border:2px dashed #ddd;padding:15px;border-radius:8px;background:#fafafa;margin-top:15px;">
+<label style="font-size:1rem;font-weight:600;color:var(--primary);">
+<i class="fas fa-camera"></i> 📸 Subir / Editar Foto
+</label>
+<p style="font-size:0.85rem;color:var(--gray-dark);margin:8px 0;">
+<i class="fas fa-info-circle"></i> Seleccione la foto y recorte solo el rostro
+</p>
+<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px;">
+<button type="button" onclick="abrirCamaraFoto()" class="btn-primary" style="width:auto;padding:10px 20px;">
+<i class="fas fa-camera"></i> 📷 Tomar Foto
+</button>
+<input type="file" id="fotoCedulaAdmin" accept="image/*" capture="environment" style="flex:1;min-width:200px;padding:8px;">
+</div>
+
+<!-- Video para cámara -->
+<div id="videoContainerAdmin" style="display:none;margin-top:10px;text-align:center;">
+<video id="videoCamaraAdmin" autoplay playsinline style="max-width:100%;max-height:300px;border-radius:8px;border:2px solid var(--primary);"></video>
+<br>
+<button type="button" onclick="capturarFotoAdmin()" class="btn-primary" style="margin-top:10px;width:auto;padding:10px 30px;">
+<i class="fas fa-camera"></i> Capturar Foto
+</button>
+<button type="button" onclick="cerrarCamaraAdmin()" class="btn-delete" style="margin-top:10px;">
+<i class="fas fa-times"></i> Cerrar Cámara
+</button>
+</div>
+
+<!-- Contenedor del crop -->
+<div id="cropContainerAdmin" style="display:none;margin-top:15px;">
+<div style="max-width:100%;overflow:hidden;">
+<img id="imageToCropAdmin" style="max-width:100%;display:block;">
+</div>
+<div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;">
+<button type="button" onclick="rotarImagenAdmin(-90)" class="btn-action" style="padding:8px 12px;">
+<i class="fas fa-undo"></i> Rotar Izq
+</button>
+<button type="button" onclick="rotarImagenAdmin(90)" class="btn-action" style="padding:8px 12px;">
+<i class="fas fa-redo"></i> Rotar Der
+</button>
+<button type="button" onclick="aplicarCropAdmin()" class="btn-primary" style="flex:1;min-width:150px;">
+<i class="fas fa-check"></i> Recortar y Optimizar
+</button>
+<button type="button" onclick="cancelarCropAdmin()" class="btn-delete" style="padding:8px 12px;">
+<i class="fas fa-times"></i> Cancelar
+</button>
+</div>
+</div>
+
+<!-- Preview final -->
+<div id="previewFotoAdmin" style="margin-top:10px;display:none;text-align:center;">
+<div style="display:inline-block;position:relative;">
+<img id="previewImgAdmin" style="width:120px;height:120px;border-radius:8px;border:2px solid #B8860B;box-shadow:0 4px 8px rgba(0,0,0,0.1);object-fit:cover;" draggable="false">
+<div style="position:absolute;top:5px;right:5px;background:rgba(0,0,0,0.7);color:white;padding:2px 6px;border-radius:4px;font-size:0.7rem;">
+<i class="fas fa-check-circle"></i> Lista
+</div>
+</div>
+<br>
+<button type="button" onclick="guardarFotoCiudadano()" class="btn-success" style="margin-top:10px;width:auto;padding:12px 30px;">
+<i class="fas fa-save"></i> Guardar Foto en Registro
+</button>
+<button type="button" onclick="eliminarFotoAdmin()" class="btn-delete" style="margin-top:10px;">
+<i class="fas fa-trash"></i> Eliminar foto
+</button>
+<p id="fotoInfoAdmin" style="font-size:0.75rem;color:var(--gray-dark);margin-top:8px;"></p>
+</div>
+
+<small style="color:var(--gray-dark);font-size:0.75rem;display:block;margin-top:8px;">
+<i class="fas fa-exclamation-circle"></i> La foto debe ser clara, frontal y bien iluminada
+</small>
+</div>
+</div>
+
+<div class="admin-card" style="display:none;" id="listaConFotoAdmin">
+<h3><i class="fas fa-list"></i> Registros con Foto Asignada</h3>
+<div id="listaFotosAsignadas" class="list-container"></div>
+</div>
+</div>
 </section>
 
 <!-- ===== CENSUS FORM ===== -->
@@ -328,7 +427,7 @@
 </div>
 <div class="form-group">
 <label>Número de Documento *</label>
-<input type="text" id="cedula" placeholder="Ej: 001-0000000-0" required>
+<input type="text" id="cedula" placeholder="Ej: 001-0000000-0 (Cédula) / ABC123456 (Pasaporte)" required>
 </div>
 </div>
 
@@ -404,8 +503,8 @@
 </select>
 </div>
 
-<!-- ===== CAMPO PARA FOTO CON CÁMARA Y RECORTADOR ===== -->
-<div class="form-group" style="border:2px dashed #ddd;padding:15px;border-radius:8px;background:#fafafa;">
+<!-- ===== CAMPO PARA FOTO CON CÁMARA Y RECORTADOR (SOLO ADMIN) ===== -->
+<div id="fotoSection" class="form-group" style="border:2px dashed #ddd;padding:15px;border-radius:8px;background:#fafafa;display:none;">
 <label style="font-size:1rem;font-weight:600;color:var(--primary);">
 <i class="fas fa-camera"></i> 📸 Foto de Perfil
 </label>
