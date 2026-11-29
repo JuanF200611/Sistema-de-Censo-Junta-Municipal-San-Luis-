@@ -4331,13 +4331,31 @@ function previsualizarFotoAdmin() {
             cropperAdmin = new Cropper(imageToCrop, {
                 aspectRatio: 1,
                 viewMode: 1,
-                autoCropArea: 0.8,
-                minCropBoxWidth: 100,
-                minCropBoxHeight: 100,
+                autoCropArea: 0.85,
+                minCropBoxWidth: 80,
+                minCropBoxHeight: 80,
                 movable: true,
                 zoomable: true,
                 rotatable: true,
-                scalable: true
+                scalable: true,
+                dragMode: 'move', // Arrastrar mueve la imagen
+                cropBoxMovable: true,
+                cropBoxResizable: true,
+                toggleDragModeOnDblclick: true, // Doble click cambia entre mover imagen y mover crop box
+                guides: true,
+                center: true,
+                highlight: true,
+                background: true,
+                responsive: true,
+                restore: true,
+                checkCrossOrigin: true,
+                checkOrientation: true,
+                ready: function() {
+                    // Resetear controles UI al inicializar
+                    document.getElementById('cropZoomSlider').value = 1;
+                    document.getElementById('cropZoomValue').textContent = '1.0x';
+                    document.getElementById('cropAspectRatio').value = '1';
+                }
             });
         };
         reader.readAsDataURL(fileInput.files[0]);
@@ -4356,11 +4374,31 @@ function rotarImagenAdmin(degrees) {
 function aplicarCropAdmin() {
     if (!cropperAdmin) return;
 
+    // Obtener el aspect ratio actual para mantener proporciones
+    const cropBoxData = cropperAdmin.getCropBoxData();
+    const imageData = cropperAdmin.getImageData();
+
+    // Calcular resolución de salida basada en aspect ratio (mínimo 400px en el lado corto)
+    let outputWidth = 400;
+    let outputHeight = 400;
+
+    if (cropBoxData && cropBoxData.width && cropBoxData.height) {
+        const ratio = cropBoxData.width / cropBoxData.height;
+        if (ratio >= 1) {
+            outputWidth = 500;
+            outputHeight = Math.round(500 / ratio);
+        } else {
+            outputHeight = 500;
+            outputWidth = Math.round(500 * ratio);
+        }
+    }
+
     const croppedCanvas = cropperAdmin.getCroppedCanvas({
-        width: 300,
-        height: 300,
+        width: outputWidth,
+        height: outputHeight,
         imageSmoothingEnabled: true,
-        imageSmoothingQuality: 'high'
+        imageSmoothingQuality: 'high',
+        fillColor: '#fff'
     });
 
     if (!croppedCanvas) {
@@ -4396,6 +4434,72 @@ function cancelarCropAdmin() {
     }
     document.getElementById('cropContainerAdmin').style.display = 'none';
     document.getElementById('fotoCedulaAdmin').value = '';
+}
+
+// Cambiar aspect ratio del cropper
+function cambiarAspectRatioCrop() {
+    if (!cropperAdmin) return;
+    const select = document.getElementById('cropAspectRatio');
+    const ratio = parseFloat(select.value);
+    if (ratio === 0) {
+        cropperAdmin.setAspectRatio(NaN); // Free aspect ratio
+    } else {
+        cropperAdmin.setAspectRatio(ratio);
+    }
+    showNotification('✅ Relación de aspecto cambiada a ' + select.options[select.selectedIndex].text, 'success');
+}
+
+// Cambiar zoom del cropper
+function cambiarZoomCrop(valor) {
+    if (!cropperAdmin) return;
+    const zoom = parseFloat(valor);
+    document.getElementById('cropZoomValue').textContent = zoom.toFixed(1) + 'x';
+
+    // Obtener zoom actual y calcular diferencia
+    const imageData = cropperAdmin.getImageData();
+    if (imageData) {
+        // Zoom relativo: escalar la imagen
+        cropperAdmin.zoomTo(zoom * imageData.scaleX);
+    }
+}
+
+// Resetear cropper a estado inicial
+function resetearCrop() {
+    if (!cropperAdmin) return;
+    cropperAdmin.reset();
+    document.getElementById('cropZoomSlider').value = 1;
+    document.getElementById('cropZoomValue').textContent = '1.0x';
+    document.getElementById('cropAspectRatio').value = '1';
+    cropperAdmin.setAspectRatio(1);
+    showNotification('✅ Recorte reseteado', 'success');
+}
+
+// Ajustar automáticamente para centrar en el rostro (centro de la imagen)
+function ajustarCaraAutomatico() {
+    if (!cropperAdmin) return;
+
+    const containerData = cropperAdmin.getContainerData();
+    const imageData = cropperAdmin.getImageData();
+    const cropBoxData = cropperAdmin.getCropBoxData();
+
+    if (!containerData || !imageData || !cropBoxData) return;
+
+    // Centrar el crop box en el centro de la imagen
+    const centerX = imageData.left + imageData.width / 2;
+    const centerY = imageData.top + imageData.height / 2;
+
+    // Usar 70% del ancho/alto de la imagen como tamaño del crop box
+    const newWidth = Math.min(imageData.width, imageData.height) * 0.7;
+    const newHeight = newWidth; // Mantener cuadrado por defecto
+
+    cropperAdmin.setCropBoxData({
+        left: centerX - newWidth / 2,
+        top: centerY - newHeight / 2,
+        width: newWidth,
+        height: newHeight
+    });
+
+    showNotification('✅ Recorte centrado en el rostro', 'success');
 }
 
 function eliminarFotoAdmin() {

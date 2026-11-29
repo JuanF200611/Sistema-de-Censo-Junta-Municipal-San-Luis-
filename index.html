@@ -532,19 +532,61 @@ Ingrese los números de WhatsApp de los encuestadores y envíeles sus credencial
 <div style="max-width:100%;overflow:hidden;">
 <img id="imageToCropAdmin" style="max-width:100%;display:block;">
 </div>
+
+<!-- Controles avanzados de recorte -->
+<div style="margin-top:15px;padding:15px;background:#f8f9fa;border-radius:8px;border:1px solid #e9ecef;">
+<h4 style="margin:0 0 12px 0;color:var(--primary);"><i class="fas fa-crop-alt"></i> Herramientas de Recorte Avanzadas</h4>
+
+<div style="display:flex;flex-wrap:wrap;gap:15px;align-items:center;margin-bottom:12px;">
+<!-- Selector de aspect ratio -->
+<div style="display:flex;align-items:center;gap:8px;">
+<label style="font-size:0.85rem;font-weight:600;color:var(--gray-dark);white-space:nowrap;">Relación:</label>
+<select id="cropAspectRatio" onchange="cambiarAspectRatioCrop()" style="padding:6px 10px;font-size:0.85rem;border:1px solid #ddd;border-radius:4px;background:white;">
+<option value="1" selected>1:1 (Cuadrado)</option>
+<option value="1.25">4:5 (Cédula/Pasaporte)</option>
+<option value="1.333">3:4 (Vertical)</option>
+<option value="0.75">4:3 (Horizontal)</option>
+<option value="0">Libre (Free)</option>
+</select>
+</div>
+
+<!-- Zoom slider -->
+<div style="display:flex;align-items:center;gap:8px;flex:1;min-width:200px;">
+<label style="font-size:0.85rem;font-weight:600;color:var(--gray-dark);white-space:nowrap;">Zoom:</label>
+<input type="range" id="cropZoomSlider" min="0.5" max="3" step="0.1" value="1" oninput="cambiarZoomCrop(this.value)" style="flex:1;accent-color:var(--primary);">
+<span id="cropZoomValue" style="font-size:0.8rem;color:var(--gray-dark);min-width:40px;text-align:right;">1.0x</span>
+</div>
+
+<!-- Botones de acción rápida -->
+<div style="display:flex;gap:8px;flex-wrap:wrap;">
+<button type="button" onclick="resetearCrop()" class="btn-action" style="padding:8px 12px;font-size:0.8rem;">
+<i class="fas fa-arrows-alt"></i> Resetear
+</button>
+<button type="button" onclick="ajustarCaraAutomatico()" class="btn-action" style="padding:8px 12px;font-size:0.8rem;">
+<i class="fas fa-user"></i> Centrar en Rostro
+</button>
+</div>
+</div>
+
+<!-- Botones principales -->
 <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;">
-<button type="button" onclick="rotarImagenAdmin(-90)" class="btn-action" style="padding:8px 12px;">
+<button type="button" onclick="rotarImagenAdmin(-90)" class="btn-action" style="padding:10px 16px;">
 <i class="fas fa-undo"></i> Rotar Izq
 </button>
-<button type="button" onclick="rotarImagenAdmin(90)" class="btn-action" style="padding:8px 12px;">
+<button type="button" onclick="rotarImagenAdmin(90)" class="btn-action" style="padding:10px 16px;">
 <i class="fas fa-redo"></i> Rotar Der
 </button>
-<button type="button" onclick="aplicarCropAdmin()" class="btn-primary" style="flex:1;min-width:150px;">
+<button type="button" onclick="aplicarCropAdmin()" class="btn-primary" style="flex:1;min-width:160px;padding:12px 20px;font-size:1rem;">
 <i class="fas fa-check"></i> Recortar y Optimizar
 </button>
-<button type="button" onclick="cancelarCropAdmin()" class="btn-delete" style="padding:8px 12px;">
+<button type="button" onclick="cancelarCropAdmin()" class="btn-delete" style="padding:10px 16px;">
 <i class="fas fa-times"></i> Cancelar
 </button>
+</div>
+
+<small style="display:block;margin-top:10px;color:var(--gray-dark);font-size:0.75rem;">
+<i class="fas fa-keyboard"></i> <strong>Controles:</strong> Arrastrar = mover imagen | Rueda del mouse = zoom | Shift + Arrastrar = mover crop box
+</small>
 </div>
 </div>
 
