@@ -895,6 +895,113 @@ function configurarPasteOCRAdmin() {
     }, 100);
 }
 
+// Configurar OCR por pegado en la SECCIÓN DE BÚSQUEDA (antes de buscar)
+function configurarPasteOCRBuscar() {
+    const tabFotos = document.getElementById('tabFotos');
+    const pasteSection = document.getElementById('pasteOcrSearchSection');
+    const previewImg = document.getElementById('pasteOcrSearchImg');
+    const previewDiv = document.getElementById('pasteOcrSearchPreview');
+
+    if (!tabFotos || !tabFotos.classList.contains('active')) return;
+    if (!pasteSection) return;
+
+    // Escuchar pegado en el document cuando la pestaña de fotos está activa
+    document.addEventListener('paste', async function pasteHandlerBuscar(e) {
+        // Solo procesar si la pestaña de fotos está activa
+        const tabActiva = document.getElementById('tabFotos');
+        if (!tabActiva || !tabActiva.classList.contains('active')) {
+            document.removeEventListener('paste', pasteHandlerBuscar);
+            return;
+        }
+
+        const items = e.clipboardData.items;
+        for (let i = 0; i < items.length; i++) {
+            if (items[i].type.startsWith('image/')) {
+                e.preventDefault();
+                const blob = items[i].getAsFile();
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    const imageSrc = event.target.result;
+
+                    // Mostrar preview en la sección de búsqueda
+                    previewImg.src = imageSrc;
+                    previewDiv.style.display = 'block';
+
+                    // Hacer OCR automáticamente y buscar por cédula
+                    setTimeout(() => {
+                        procesarFotoOCRBuscar(imageSrc);
+                    }, 500);
+
+                    showNotification('📋 Imagen pegada - Analizando con OCR para buscar...', 'info');
+                };
+                reader.readAsDataURL(blob);
+                break;
+            }
+        }
+    });
+}
+
+// Procesar foto con OCR en la BÚSQUEDA: extrae cédula y busca automáticamente
+async function procesarFotoOCRBuscar(imageSrc) {
+    const texto = await extraerTextoDeImagen(imageSrc);
+    if (!texto) return;
+
+    const datos = parsearDatosCedula(texto);
+    console.log('📋 Datos OCR Búsqueda extraídos:', datos);
+
+    if (!datos.cedula) {
+        showNotification('⚠️ No se detectó número de cédula en la imagen', 'warning');
+        document.getElementById('pasteOcrSearchPreview').style.display = 'none';
+        return;
+    }
+
+    // Buscar automáticamente en censoCache
+    showNotification('🔍 Buscando cédula: ' + datos.cedula + '...', 'info');
+
+    var encontrado = null;
+    var encontradoKey = null;
+
+    Object.keys(censoCache).forEach(function(key) {
+        var d = censoCache[key];
+        if (!d) return;
+
+        var cedulaLimpia = limpiarCedula(d.cedula);
+        var busquedaLimpia = limpiarCedula(datos.cedula);
+        if (cedulaLimpia === busquedaLimpia) {
+            encontrado = d;
+            encontradoKey = key;
+        }
+    });
+
+    if (encontrado) {
+        ciudadanoParaFoto = { key: encontradoKey, data: encontrado };
+        mostrarInfoCiudadanoFoto(encontrado);
+        document.getElementById('resultadoBusquedaFoto').style.display = 'block';
+        document.getElementById('manualCedulaSection').style.display = 'none';
+        showNotification('✅ Ciudadano encontrado automáticamente: ' + encontrado.nombre, 'success');
+
+        if (encontrado.fotoUrl) {
+            document.getElementById('previewImgAdmin').src = encontrado.fotoUrl;
+            document.getElementById('previewFotoAdmin').style.display = 'block';
+            document.getElementById('fotoInfoAdmin').textContent = '📷 Foto actual del registro';
+        } else {
+            document.getElementById('previewFotoAdmin').style.display = 'none';
+            document.getElementById('fotoInfoAdmin').textContent = '';
+        }
+        document.getElementById('pasteOcrSearchPreview').style.display = 'none';
+        // Limpiar inputs de búsqueda
+        document.getElementById('buscarCedulaFoto').value = '';
+        document.getElementById('buscarNombreFoto').value = '';
+        cargarListaFotosAsignadas();
+    } else {
+        // No se encontró - mostrar sección de ingreso manual con la cédula detectada
+        document.getElementById('manualCedulaFoto').value = datos.cedula;
+        document.getElementById('manualCedulaSection').style.display = 'block';
+        document.getElementById('pasteOcrSearchPreview').style.display = 'none';
+        showNotification('❌ No se encontró ciudadano con cédula: ' + datos.cedula + '. Ingrésela manualmente.', 'warning');
+    }
+}
+
 // Procesar foto con OCR en admin: extrae cédula y busca automáticamente
 async function procesarFotoOCRAdmin(imageSrc) {
     const texto = await extraerTextoDeImagen(imageSrc);
@@ -1238,6 +1345,7 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
         if (this.dataset.tab === 'tabFotos') {
             cargarListaFotosAsignadas();
             setTimeout(configurarPasteOCRAdmin, 100);
+            setTimeout(configurarPasteOCRBuscar, 100);
         }
     });
 });

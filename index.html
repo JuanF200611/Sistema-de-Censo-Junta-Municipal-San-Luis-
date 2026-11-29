@@ -449,6 +449,21 @@ Ingrese los números de WhatsApp de los encuestadores y envíeles sus credencial
 <div id="tabFotos" class="tab-content">
 <div class="admin-card">
 <h3><i class="fas fa-search"></i> Buscar Ciudadano para Gestión de Foto</h3>
+
+<!-- Área de pegado para OCR ANTES de buscar -->
+<div id="pasteOcrSearchSection" class="form-group" style="border:2px dashed #28a745;padding:15px;border-radius:8px;background:#f0fff4;margin-bottom:15px;text-align:center;">
+<label style="font-size:0.95rem;font-weight:600;color:#28a745;display:block;margin-bottom:8px;">
+<i class="fas fa-clipboard"></i> 📋 Pegar foto de cédula (Ctrl+V) para buscar automáticamente
+</label>
+<p style="font-size:0.8rem;color:var(--gray-dark);margin:5px 0;">
+<i class="fas fa-info-circle"></i> Copie una foto de cédula y presione <kbd style="background:#e9ecef;padding:2px 6px;border-radius:3px;">Ctrl+V</kbd> aquí. El OCR extraerá el número y buscará al ciudadano.
+</p>
+<div id="pasteOcrSearchPreview" style="display:none;margin-top:10px;text-align:center;">
+<img id="pasteOcrSearchImg" style="max-width:200px;max-height:150px;border-radius:6px;border:2px solid #28a745;box-shadow:0 2px 6px rgba(0,0,0,0.1);">
+<div style="margin-top:8px;font-size:0.8rem;color:#28a745;font-weight:600;">✅ Imagen lista para OCR</div>
+</div>
+</div>
+
 <div class="form-row">
 <div class="form-group">
 <label>Buscar por Cédula / Pasaporte</label>
