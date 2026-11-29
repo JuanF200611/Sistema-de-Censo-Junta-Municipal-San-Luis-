@@ -537,6 +537,416 @@ function eliminarFotoSeleccionada() {
 }
 
 // ============================================================
+// OCR - EXTRACCIÓN DE DATOS DE CÉDULA AL PEGAR FOTO
+// ============================================================
+let ocrWorker = null;
+let ocrInProgress = false;
+
+async function inicializarOCR() {
+    if (ocrWorker) return ocrWorker;
+    if (typeof Tesseract === 'undefined') {
+        console.warn('⚠️ Tesseract.js no está cargado');
+        return null;
+    }
+
+    try {
+        showNotification('🔄 Cargando OCR (primera vez)...', 'info');
+        ocrWorker = await Tesseract.createWorker('spa', 1, {
+            logger: m => {
+                if (m.status === 'recognizing text') {
+                    const progress = Math.round(m.progress * 100);
+                    showNotification(`🔍 OCR: ${progress}%`, 'info');
+                }
+            }
+        });
+        showNotification('✅ OCR listo', 'success');
+        return ocrWorker;
+    } catch (error) {
+        console.error('❌ Error inicializando OCR:', error);
+        showNotification('❌ Error cargando OCR', 'error');
+        return null;
+    }
+}
+
+async function extraerTextoDeImagen(imageSrc) {
+    const worker = await inicializarOCR();
+    if (!worker) return null;
+
+    if (ocrInProgress) {
+        showNotification('⚠️ OCR en progreso, espere...', 'warning');
+        return null;
+    }
+
+    ocrInProgress = true;
+    showLoading('🔍 Leyendo texto de la cédula...');
+
+    try {
+        const { data: { text } } = await worker.recognize(imageSrc);
+        hideLoading();
+        ocrInProgress = false;
+        console.log('📝 Texto OCR extraído:', text);
+        return text;
+    } catch (error) {
+        hideLoading();
+        ocrInProgress = false;
+        console.error('❌ Error en OCR:', error);
+        showNotification('❌ Error leyendo la imagen', 'error');
+        return null;
+    }
+}
+
+function parsearDatosCedula(texto) {
+    if (!texto) return {};
+
+    const resultado = {};
+    const lineas = texto.split('\n').map(l => l.trim()).filter(l => l.length > 0);
+    const textoCompleto = texto.toUpperCase();
+
+    // Buscar cédula (formato: 000-0000000-0 o 0000000000)
+    const cedulaRegex = /(\d{3}[-\s]?\d{7}[-\s]?\d{1})/g;
+    const cedulaMatch = textoCompleto.match(cedulaRegex);
+    if (cedulaMatch) {
+        resultado.cedula = cedulaMatch[0].replace(/\s/g, '-');
+    }
+
+    // Buscar pasaporte (alfanumérico 6-12 chars)
+    const pasaporteRegex = /([A-Z]{1,3}\d{6,9})/g;
+    const pasaporteMatch = textoCompleto.match(pasaporteRegex);
+    if (pasaporteMatch && !resultado.cedula) {
+        resultado.cedula = pasaporteMatch[0];
+        resultado.tipoDocumento = 'pasaporte';
+    }
+
+    // Buscar nombre - líneas que parecen nombres (mayúsculas, sin números, longitud razonable)
+    const nombresPosibles = lineas.filter(l => {
+        const upper = l.toUpperCase();
+        return upper.length >= 5 &&
+               upper.length <= 50 &&
+               /^[A-ZÁÉÍÓÚÑ\s]+$/.test(upper) &&
+               !upper.includes('CEDULA') &&
+               !upper.includes('IDENTIDAD') &&
+               !upper.includes('REPUBLICA') &&
+               !upper.includes('DOMINICANA') &&
+               !upper.includes('APELLIDOS') &&
+               !upper.includes('NOMBRES') &&
+               !upper.includes('NACIONALIDAD') &&
+               !upper.includes('SEXO') &&
+               !upper.includes('FECHA') &&
+               !upper.includes('LUGAR') &&
+               !upper.includes('SANGRE') &&
+               !upper.includes('FIRMA') &&
+               !upper.includes('DOMINICANO');
+    });
+
+    if (nombresPosibles.length > 0) {
+        // Tomar la línea más larga que parezca nombre completo
+        resultado.nombre = nombresPosibles.reduce((a, b) => a.length > b.length ? a : b);
+    }
+
+    // Buscar nacionalidad
+    if (textoCompleto.includes('DOMINICANA') || textoCompleto.includes('DOMINICANO')) {
+        resultado.nacionalidad = 'dominicana';
+    } else if (textoCompleto.includes('HAITIANA') || textoCompleto.includes('HAITIANO')) {
+        resultado.nacionalidad = 'haitiana';
+    } else if (textoCompleto.includes('VENEZOLANA') || textoCompleto.includes('VENEZOLANO')) {
+        resultado.nacionalidad = 'venezolana';
+    }
+
+    // Buscar sexo
+    if (textoCompleto.includes('MASCULINO') || /\bM\b/.test(textoCompleto)) {
+        resultado.sexo = 'Masculino';
+    } else if (textoCompleto.includes('FEMENINO') || /\bF\b/.test(textoCompleto)) {
+        resultado.sexo = 'Femenino';
+    }
+
+    // Buscar fecha de nacimiento (varios formatos)
+    const fechaRegex = /(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})/g;
+    const fechaMatch = textoCompleto.match(fechaRegex);
+    if (fechaMatch) {
+        resultado.fechaNacimiento = fechaMatch[0];
+    }
+
+    return resultado;
+}
+
+async function procesarFotoOCR(imageSrc) {
+    const texto = await extraerTextoDeImagen(imageSrc);
+    if (!texto) return;
+
+    const datos = parsearDatosCedula(texto);
+    console.log('📋 Datos extraídos:', datos);
+
+    if (Object.keys(datos).length === 0) {
+        showNotification('⚠️ No se pudieron extraer datos legibles. Intente con mejor iluminación.', 'warning');
+        return;
+    }
+
+    // Llenar formulario
+    let camposLlenados = 0;
+
+    if (datos.cedula) {
+        document.getElementById('cedula').value = datos.cedula;
+        formatearCedula(document.getElementById('cedula'));
+        camposLlenados++;
+    }
+
+    if (datos.tipoDocumento) {
+        document.getElementById('tipoDocumento').value = datos.tipoDocumento;
+        camposLlenados++;
+    }
+
+    if (datos.nombre) {
+        document.getElementById('nombreCompleto').value = datos.nombre;
+        camposLlenados++;
+    }
+
+    if (datos.nacionalidad) {
+        document.getElementById('nacionalidad').value = datos.nacionalidad;
+        camposLlenados++;
+    }
+
+    if (datos.sexo) {
+        document.getElementById('sexo').value = datos.sexo;
+        camposLlenados++;
+    }
+
+    if (camposLlenados > 0) {
+        showNotification(`✅ OCR completado: ${camposLlenados} campo(s) llenado(s) automáticamente`, 'success');
+    } else {
+        showNotification('⚠️ Texto detectado pero no se reconocieron campos válidos', 'warning');
+    }
+}
+
+// Agregar event listener para pegar imagen en el área de foto
+function configurarPasteOCR() {
+    const fotoSection = document.getElementById('fotoSection');
+    const fileInput = document.getElementById('fotoCedula');
+    const cropContainer = document.getElementById('cropContainer');
+    const imageToCrop = document.getElementById('imageToCrop');
+
+    // Escuchar pegado en toda el área de foto
+    const areaFoto = document.querySelector('#fotoSection, #cropContainer');
+    if (!areaFoto) return;
+
+    // Escuchar pegado en el document cuando el área de foto está visible
+    document.addEventListener('paste', async function(e) {
+        // Solo procesar si estamos en el formulario de censo y el área de foto está visible
+        const censusForm = document.getElementById('censusForm');
+        if (!censusForm || censusForm.style.display === 'none') return;
+
+        const fotoSectionVisible = document.getElementById('fotoSection');
+        if (!fotoSectionVisible || fotoSectionVisible.style.display === 'none') return;
+
+        const items = e.clipboardData.items;
+        for (let i = 0; i < items.length; i++) {
+            if (items[i].type.startsWith('image/')) {
+                e.preventDefault();
+                const blob = items[i].getAsFile();
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    const imageSrc = event.target.result;
+
+                    // Poner la imagen en el input de archivo
+                    const file = new File([blob], 'pasted_image.jpg', { type: blob.type });
+                    const dt = new DataTransfer();
+                    dt.items.add(file);
+                    fileInput.files = dt.files;
+
+                    // Mostrar en cropper
+                    imageToCrop.src = imageSrc;
+                    cropContainer.style.display = 'block';
+                    document.getElementById('previewFoto').style.display = 'none';
+
+                    if (cropper) {
+                        cropper.destroy();
+                        cropper = null;
+                    }
+
+                    cropper = new Cropper(imageToCrop, {
+                        aspectRatio: 1,
+                        viewMode: 1,
+                        autoCropArea: 0.8,
+                        minCropBoxWidth: 100,
+                        minCropBoxHeight: 100,
+                        movable: true,
+                        zoomable: true,
+                        rotatable: true,
+                        scalable: true
+                    });
+
+                    // Hacer OCR automáticamente
+                    setTimeout(() => {
+                        procesarFotoOCR(imageSrc);
+                    }, 500);
+
+                    showNotification('📋 Imagen pegada - Analizando con OCR...', 'info');
+                };
+                reader.readAsDataURL(blob);
+                break;
+            }
+        }
+    });
+
+    // También agregar botón para OCR manual en el cropper
+    const cropButtons = document.querySelector('#cropContainer div[style*="flex"]');
+    if (cropButtons && !document.getElementById('btnOCR')) {
+        const btnOCR = document.createElement('button');
+        btnOCR.id = 'btnOCR';
+        btnOCR.type = 'button';
+        btnOCR.className = 'btn-action';
+        btnOCR.style.padding = '8px 12px';
+        btnOCR.innerHTML = '<i class="fas fa-eye"></i> Leer con OCR';
+        btnOCR.onclick = function() {
+            if (imageToCrop.src) {
+                procesarFotoOCR(imageToCrop.src);
+            }
+        };
+        cropButtons.appendChild(btnOCR);
+    }
+}
+
+// ============================================================
+// OCR ADMIN - PEGAR FOTO EN GESTIÓN DE FOTOS Y BUSCAR AUTOMÁTICO
+// ============================================================
+function configurarPasteOCRAdmin() {
+    const fileInput = document.getElementById('fotoCedulaAdmin');
+    const cropContainer = document.getElementById('cropContainerAdmin');
+    const imageToCrop = document.getElementById('imageToCropAdmin');
+    const tabFotos = document.getElementById('tabFotos');
+
+    if (!tabFotos || !tabFotos.classList.contains('active')) return;
+
+    // Escuchar pegado en el document cuando la pestaña de fotos está activa
+    document.addEventListener('paste', async function pasteHandler(e) {
+        // Solo procesar si la pestaña de fotos está activa
+        const tabActiva = document.getElementById('tabFotos');
+        if (!tabActiva || !tabActiva.classList.contains('active')) {
+            document.removeEventListener('paste', pasteHandler);
+            return;
+        }
+
+        const items = e.clipboardData.items;
+        for (let i = 0; i < items.length; i++) {
+            if (items[i].type.startsWith('image/')) {
+                e.preventDefault();
+                const blob = items[i].getAsFile();
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    const imageSrc = event.target.result;
+
+                    // Poner la imagen en el input de archivo
+                    const file = new File([blob], 'pasted_image_admin.jpg', { type: blob.type });
+                    const dt = new DataTransfer();
+                    dt.items.add(file);
+                    fileInput.files = dt.files;
+
+                    // Mostrar en cropper
+                    imageToCrop.src = imageSrc;
+                    cropContainer.style.display = 'block';
+                    document.getElementById('previewFotoAdmin').style.display = 'none';
+
+                    if (cropperAdmin) {
+                        cropperAdmin.destroy();
+                        cropperAdmin = null;
+                    }
+
+                    cropperAdmin = new Cropper(imageToCrop, {
+                        aspectRatio: 1,
+                        viewMode: 1,
+                        autoCropArea: 0.8,
+                        minCropBoxWidth: 100,
+                        minCropBoxHeight: 100,
+                        movable: true,
+                        zoomable: true,
+                        rotatable: true,
+                        scalable: true
+                    });
+
+                    // Hacer OCR automáticamente y buscar por cédula
+                    setTimeout(() => {
+                        procesarFotoOCRAdmin(imageSrc);
+                    }, 500);
+
+                    showNotification('📋 Imagen pegada - Analizando con OCR...', 'info');
+                };
+                reader.readAsDataURL(blob);
+                break;
+            }
+        }
+    });
+
+    // También agregar botón para OCR manual en el cropper admin
+    setTimeout(() => {
+        const cropButtons = document.querySelector('#cropContainerAdmin div[style*="flex"]');
+        if (cropButtons && !document.getElementById('btnOCRAdmin')) {
+            const btnOCR = document.createElement('button');
+            btnOCR.id = 'btnOCRAdmin';
+            btnOCR.type = 'button';
+            btnOCR.className = 'btn-action';
+            btnOCR.style.padding = '8px 12px';
+            btnOCR.innerHTML = '<i class="fas fa-eye"></i> Leer cédula con OCR';
+            btnOCR.onclick = function() {
+                if (imageToCrop.src) {
+                    procesarFotoOCRAdmin(imageToCrop.src);
+                }
+            };
+            cropButtons.appendChild(btnOCR);
+        }
+    }, 100);
+}
+
+// Procesar foto con OCR en admin: extrae cédula y busca automáticamente
+async function procesarFotoOCRAdmin(imageSrc) {
+    const texto = await extraerTextoDeImagen(imageSrc);
+    if (!texto) return;
+
+    const datos = parsearDatosCedula(texto);
+    console.log('📋 Datos OCR Admin extraídos:', datos);
+
+    if (!datos.cedula) {
+        showNotification('⚠️ No se detectó número de cédula en la imagen', 'warning');
+        return;
+    }
+
+    // Buscar automáticamente en censoCache
+    showNotification('🔍 Buscando cédula: ' + datos.cedula + '...', 'info');
+
+    var encontrado = null;
+    var encontradoKey = null;
+
+    Object.keys(censoCache).forEach(function(key) {
+        var d = censoCache[key];
+        if (!d) return;
+
+        var cedulaLimpia = limpiarCedula(d.cedula);
+        var busquedaLimpia = limpiarCedula(datos.cedula);
+        if (cedulaLimpia === busquedaLimpia) {
+            encontrado = d;
+            encontradoKey = key;
+        }
+    });
+
+    if (encontrado) {
+        ciudadanoParaFoto = { key: encontradoKey, data: encontrado };
+        mostrarInfoCiudadanoFoto(encontrado);
+        document.getElementById('resultadoBusquedaFoto').style.display = 'block';
+        showNotification('✅ Ciudadano encontrado automáticamente: ' + encontrado.nombre, 'success');
+
+        if (encontrado.fotoUrl) {
+            document.getElementById('previewImgAdmin').src = encontrado.fotoUrl;
+            document.getElementById('previewFotoAdmin').style.display = 'block';
+            document.getElementById('fotoInfoAdmin').textContent = '📷 Foto actual del registro';
+        } else {
+            document.getElementById('previewFotoAdmin').style.display = 'none';
+            document.getElementById('fotoInfoAdmin').textContent = '';
+        }
+        cargarListaFotosAsignadas();
+    } else {
+        showNotification('❌ No se encontró ningún ciudadano con cédula: ' + datos.cedula, 'error');
+    }
+}
+
+// ============================================================
 // LOGIN
 // ============================================================
 document.getElementById('loginForm').addEventListener('submit', function(e) {
@@ -739,6 +1149,8 @@ function showSection(sectionId) {
         mostrarSeccionFotoSegunRol();
         // Resetear placeholder de cédula
         document.getElementById('cedula').placeholder = 'Ej: 001-0000000-0 (Cédula) / ABC123456 (Pasaporte)';
+        // Configurar OCR para pegado de imagen
+        setTimeout(configurarPasteOCR, 100);
     }
 
     document.getElementById('navMenu').classList.remove('open');
@@ -765,7 +1177,10 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
         if (this.dataset.tab === 'tabPresidentes') cargarPresidentesUI();
         if (this.dataset.tab === 'tabEncuestas') cargarTodasEncuestas();
         if (this.dataset.tab === 'tabVotantes') cargarVotantesAdmin();
-        if (this.dataset.tab === 'tabFotos') cargarListaFotosAsignadas();
+        if (this.dataset.tab === 'tabFotos') {
+            cargarListaFotosAsignadas();
+            setTimeout(configurarPasteOCRAdmin, 100);
+        }
     });
 });
 
@@ -4159,6 +4574,70 @@ function generarCuadernillo(conMarcaDeAgua) {
     exportarCuadernilloPDF(datos, titulo, columnas, conMarcaDeAgua);
 }
 
+function refrescarVistaPrevia() {
+    var columnas = getColumnasSeleccionadas();
+    if (columnas.length === 0) {
+        showNotification('⚠️ Seleccione al menos una columna', 'warning');
+        return;
+    }
+
+    var datos = Object.values(censoCache).filter(function(d) { return d && typeof d === 'object'; });
+    var titulo = 'Todos los Sectores';
+
+    if (currentUser && currentUser.role !== 'admin' && currentUser.sector) {
+        datos = datos.filter(function(d) { return d.sector === currentUser.sector; });
+        titulo = 'Sector: ' + currentUser.sector;
+    } else {
+        var reportType = document.getElementById('reportType').value;
+        if (reportType === 'bloque') {
+            var bloque = document.getElementById('reportBloque').value;
+            if (!bloque) { showNotification('⚠️ Seleccione un bloque', 'warning'); return; }
+            datos = datos.filter(function(d) { return d.bloque === bloque; });
+            titulo = 'Bloque ' + bloque;
+        } else if (reportType === 'sector') {
+            var sector = document.getElementById('reportSector').value;
+            if (!sector) { showNotification('⚠️ Seleccione un sector', 'warning'); return; }
+            datos = datos.filter(function(d) { return d.sector === sector; });
+            titulo = 'Sector: ' + sector;
+        }
+
+        var fechaDesde = document.getElementById('reportFechaDesde').value;
+        var fechaHasta = document.getElementById('reportFechaHasta').value;
+        if (fechaDesde) {
+            var desde = new Date(fechaDesde).getTime();
+            datos = datos.filter(function(d) { return new Date(d.fecha || 0).getTime() >= desde; });
+        }
+        if (fechaHasta) {
+            var hasta = new Date(fechaHasta).getTime() + 86400000;
+            datos = datos.filter(function(d) { return new Date(d.fecha || 0).getTime() <= hasta; });
+        }
+
+        var orderBy = document.getElementById('reportOrderBy').value;
+        var orderDir = document.getElementById('reportOrderDir').value;
+        datos.sort(function(a, b) {
+            var valA = safeString(a && a[orderBy]);
+            var valB = safeString(b && b[orderBy]);
+            if (orderBy === 'fecha') {
+                valA = new Date(a.fecha || 0).getTime();
+                valB = new Date(b.fecha || 0).getTime();
+                return orderDir === 'asc' ? valA - valB : valB - valA;
+            }
+            var cmp = valA.localeCompare(valB);
+            return orderDir === 'asc' ? cmp : -cmp;
+        });
+    }
+
+    if (datos.length === 0) {
+        showNotification('⚠️ No hay datos para la vista previa', 'warning');
+        return;
+    }
+
+    // Resetear marca de agua para vista previa (sin marca por defecto)
+    marcaDeAguaActiva = false;
+    mostrarVistaPreviaCuadernillo(datos, titulo, columnas);
+    showNotification('✅ Vista previa actualizada', 'success');
+}
+
 function mostrarVistaPreviaCuadernillo(datos, titulo, columnas) {
     var container = document.getElementById('reportPreview');
     if (!container) return;
@@ -4261,18 +4740,18 @@ function exportarCuadernilloPDF(datos, titulo, columnas, conMarcaDeAgua) {
             showNotification('❌ Error al cargar jspdf', 'error');
             return;
         }
-        
+
         var doc = new jsPDF('p', 'mm', 'letter');
         var pageWidth = doc.internal.pageSize.getWidth();
         var pageHeight = doc.internal.pageSize.getHeight();
         var margin = 6;
         var pageNumber = 1;
-        
+
         var columnGap = 2;
         var columnWidth = ((pageWidth - (margin * 2) - columnGap) / 2);
         var leftColumnX = margin;
         var rightColumnX = margin + columnWidth + columnGap;
-        var recordHeight = 32;
+        var recordHeight = 42; // AUMENTADO de 32 a 42 para más espacio en dirección
         var photoWidth = 18;
         var photoHeight = 24;
         var mostrarFoto = columnas.indexOf('foto') !== -1;
@@ -4368,14 +4847,14 @@ function exportarCuadernilloPDF(datos, titulo, columnas, conMarcaDeAgua) {
             doc.setDrawColor(150, 150, 150);
             doc.setLineWidth(0.25);
             doc.rect(x, y, columnWidth, recordHeight);
-            
+
             doc.setFont('helvetica', 'normal');
             doc.setFontSize(5);
             doc.text(String(numero), x + columnWidth - 2, y + 4, { align: 'right' });
-            
+
             var photoX = x + 2;
             var photoY = y + 3;
-            
+
             if (mostrarFoto) {
                 dibujarFoto(persona, photoX, photoY);
             } else {
@@ -4386,15 +4865,15 @@ function exportarCuadernilloPDF(datos, titulo, columnas, conMarcaDeAgua) {
                 doc.setFontSize(5);
                 doc.text('SIN FOTO', photoX + photoWidth / 2, photoY + photoHeight / 2, { align: 'center' });
             }
-            
+
             var dataX = photoX + photoWidth + 3;
             var dataWidth = columnWidth - photoWidth - 8;
-            
+
             var tipoDoc = persona.tipoDocumento ? safeString(persona.tipoDocumento).toUpperCase() : 'CÉDULA';
             doc.setFont('helvetica', 'bold');
             doc.setFontSize(6);
             doc.text(tipoDoc + ': ' + (safeString(persona.cedula) || 'N/A'), dataX, y + 7);
-            
+
             doc.setFont('helvetica', 'bold');
             doc.setFontSize(7);
             var nombre = (safeString(persona.nombre) || 'SIN NOMBRE').toUpperCase();
@@ -4404,29 +4883,31 @@ function exportarCuadernilloPDF(datos, titulo, columnas, conMarcaDeAgua) {
                 doc.text(nombreLines[i], dataX, nombreY);
                 nombreY += 4.5;
             }
-            
+
             doc.setFont('helvetica', 'normal');
             doc.setFontSize(5);
             doc.text('Nacionalidad: ' + (safeString(persona.nacionalidad) || 'N/A').toUpperCase(), dataX, y + 18);
-            
+
             if (persona.direccion) {
                 doc.setFont('helvetica', 'normal');
                 doc.setFontSize(5);
                 var direccion = safeString(persona.direccion).toUpperCase();
                 var dirLines = doc.splitTextToSize(direccion, dataWidth);
                 var dirY = y + 22;
-                for (var d = 0; d < Math.min(dirLines.length, 2); d++) {
+                // Permitir hasta 4 líneas de dirección (antes 2)
+                var maxDirLines = Math.min(dirLines.length, 4);
+                for (var d = 0; d < maxDirLines; d++) {
                     doc.text(dirLines[d], dataX, dirY);
                     dirY += 4;
                 }
             }
-            
+
             if (persona.telefono) {
                 doc.setFont('helvetica', 'normal');
                 doc.setFontSize(5);
                 doc.text('Tel: ' + safeString(persona.telefono), dataX, y + recordHeight - 6);
             }
-            
+
             var firmaX = x + columnWidth - 20;
             var firmaY = y + recordHeight - 6;
             doc.setDrawColor(0, 0, 0);

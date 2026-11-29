@@ -10,6 +10,8 @@
 <!-- Cropper.js -->
 <link href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
+<!-- Tesseract.js para OCR -->
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.0.4/dist/tesseract.min.js"></script>
 <!-- Librerías para PDF -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
@@ -907,6 +909,9 @@ Ingrese los números de WhatsApp de los encuestadores y envíeles sus credencial
 </button>
 <button onclick="generarCuadernillo(true)" class="btn-primary" style="background:#8B6900;width:auto;padding:12px 25px;">
 <i class="fas fa-water"></i> 📋 Con Marca de Agua
+</button>
+<button onclick="refrescarVistaPrevia()" class="btn-action" style="width:auto;padding:12px 25px;">
+<i class="fas fa-sync-alt"></i> 🔄 Refrescar Vista Previa
 </button>
 </div>
 </div>
