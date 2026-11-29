@@ -460,6 +460,26 @@ Ingrese los números de WhatsApp de los encuestadores y envíeles sus credencial
 </div>
 </div>
 <button onclick="buscarParaFoto()" class="btn-primary"><i class="fas fa-search"></i> Buscar</button>
+
+<!-- Manual entry when OCR doesn't find match -->
+<div id="manualCedulaSection" class="admin-card" style="display:none;margin-top:15px;padding:15px;background:#fff3cd;border:1px solid #ffc107;border-radius:8px;">
+<h4 style="margin:0 0 10px 0;color:#856404;"><i class="fas fa-keyboard"></i> Ingreso Manual de Cédula</h4>
+<p style="font-size:0.85rem;color:#856404;margin:5px 0;">El OCR no encontró coincidencia. Ingrese la cédula manualmente para asignar la foto:</p>
+<div class="form-row" style="margin-top:10px;">
+<div class="form-group" style="flex:1;">
+<label>Número de Cédula / Pasaporte</label>
+<input type="text" id="manualCedulaFoto" placeholder="Ej: 001-0000000-0" style="font-family:monospace;">
+</div>
+</div>
+<div style="display:flex;gap:10px;margin-top:10px;">
+<button onclick="buscarManualCedulaFoto()" class="btn-primary" style="width:auto;padding:10px 20px;">
+<i class="fas fa-search"></i> Buscar y Asignar
+</button>
+<button onclick="cancelarManualCedula()" class="btn-delete" style="width:auto;padding:10px 20px;">
+<i class="fas fa-times"></i> Cancelar
+</button>
+</div>
+</div>
 </div>
 
 <div id="resultadoBusquedaFoto" class="admin-card" style="display:none;">

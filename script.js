@@ -940,10 +940,68 @@ async function procesarFotoOCRAdmin(imageSrc) {
             document.getElementById('previewFotoAdmin').style.display = 'none';
             document.getElementById('fotoInfoAdmin').textContent = '';
         }
+        // Ocultar sección de ingreso manual si estaba visible
+        document.getElementById('manualCedulaSection').style.display = 'none';
         cargarListaFotosAsignadas();
     } else {
-        showNotification('❌ No se encontró ningún ciudadano con cédula: ' + datos.cedula, 'error');
+        // No se encontró - mostrar sección de ingreso manual
+        document.getElementById('manualCedulaFoto').value = datos.cedula;
+        document.getElementById('manualCedulaSection').style.display = 'block';
+        showNotification('❌ No se encontró ciudadano con cédula: ' + datos.cedula + '. Ingrésela manualmente.', 'warning');
     }
+}
+
+// Buscar ciudadano manualmente por cédula (cuando OCR no encuentra)
+function buscarManualCedulaFoto() {
+    var cedula = document.getElementById('manualCedulaFoto')?.value?.trim() || '';
+
+    if (!cedula) {
+        showNotification('⚠️ Ingrese un número de cédula', 'warning');
+        return;
+    }
+
+    var cedulaLimpia = limpiarCedula(cedula);
+    var encontrado = null;
+    var encontradoKey = null;
+
+    Object.keys(censoCache).forEach(function(key) {
+        var d = censoCache[key];
+        if (!d) return;
+        var dCedulaLimpia = limpiarCedula(d.cedula);
+        if (dCedulaLimpia === cedulaLimpia) {
+            encontrado = d;
+            encontradoKey = key;
+        }
+    });
+
+    if (!encontrado) {
+        showNotification('❌ No se encontró ningún ciudadano con cédula: ' + cedula, 'error');
+        return;
+    }
+
+    ciudadanoParaFoto = { key: encontradoKey, data: encontrado };
+    mostrarInfoCiudadanoFoto(encontrado);
+    document.getElementById('resultadoBusquedaFoto').style.display = 'block';
+    document.getElementById('manualCedulaSection').style.display = 'none';
+
+    if (encontrado.fotoUrl) {
+        document.getElementById('previewImgAdmin').src = encontrado.fotoUrl;
+        document.getElementById('previewFotoAdmin').style.display = 'block';
+        document.getElementById('fotoInfoAdmin').textContent = '📷 Foto actual del registro';
+    } else {
+        document.getElementById('previewFotoAdmin').style.display = 'none';
+        document.getElementById('fotoInfoAdmin').textContent = '';
+    }
+
+    showNotification('✅ Ciudadano encontrado: ' + encontrado.nombre, 'success');
+    cargarListaFotosAsignadas();
+}
+
+// Cancelar ingreso manual de cédula
+function cancelarManualCedula() {
+    document.getElementById('manualCedulaSection').style.display = 'none';
+    document.getElementById('manualCedulaFoto').value = '';
+    showNotification('Ingreso manual cancelado', 'info');
 }
 
 // ============================================================
@@ -4294,7 +4352,7 @@ async function guardarFotoCiudadano() {
     }
 }
 
-// Cargar lista de registros con foto asignada
+// Cargar lista de TODOS los encuestados (con y sin foto)
 function cargarListaFotosAsignadas() {
     var container = document.getElementById('listaFotosAsignadas');
     var listaContainer = document.getElementById('listaConFotoAdmin');
@@ -4302,12 +4360,12 @@ function cargarListaFotosAsignadas() {
 
     try {
         var items = Object.values(censoCache).filter(function(d) {
-            return d && d.fotoUrl && d.fotoUrl.trim() !== '';
+            return d && typeof d === 'object';
         });
 
         if (items.length === 0) {
             listaContainer.style.display = 'none';
-            container.innerHTML = '<p style="color:var(--gray-dark);padding:10px;">No hay registros con foto asignada</p>';
+            container.innerHTML = '<p style="color:var(--gray-dark);padding:10px;">No hay encuestados registrados</p>';
             return;
         }
 
@@ -4318,31 +4376,93 @@ function cargarListaFotosAsignadas() {
             return safeString(a.nombre).localeCompare(safeString(b.nombre));
         });
 
-        items.forEach(function(item) {
-            var key = Object.keys(censoCache).find(function(k) { return censoCache[k] === item; });
-            var tipoDoc = item.tipoDocumento ? safeString(item.tipoDocumento).toUpperCase() : 'CÉDULA';
-            var div = document.createElement('div');
-            div.className = 'list-item';
-            div.innerHTML = `
-                <div class="item-info" style="display:flex;align-items:center;gap:10px;">
-                    <img src="${item.fotoUrl}" style="width:40px;height:40px;border-radius:4px;object-fit:cover;">
-                    <div>
-                        <span class="name">${safeString(item.nombre)}</span>
-                        <span class="detail">📋 ${tipoDoc}: ${safeString(item.cedula)} | ${safeString(item.sector)}, Bloque ${safeString(item.bloque)}</span>
-                        <span class="detail">🔢 N° Cuadernillo: ${item.numeroSecuencia || 0}</span>
-                    </div>
-                </div>
-                <div class="item-actions">
-                    <button class="btn-edit" onclick="cargarParaEditarFoto('${key}')">
-                        <i class="fas fa-edit"></i> Editar Foto
-                    </button>
-                </div>
-            `;
-            container.appendChild(div);
-        });
+        var conFoto = items.filter(function(d) { return d.fotoUrl && d.fotoUrl.trim() !== ''; }).length;
+        var sinFoto = items.length - conFoto;
+
+        // Header con resumen
+        var headerDiv = document.createElement('div');
+        headerDiv.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:10px;background:#f8f9fa;border-radius:6px;margin-bottom:10px;font-size:0.85rem;';
+        headerDiv.innerHTML = `
+            <span><strong>Total encuestados:</strong> ${items.length} | <span style="color:green;">✅ Con foto: ${conFoto}</span> | <span style="color:#dc3545;">❌ Sin foto: ${sinFoto}</span></span>
+            <button onclick="filtrarListaFotos('todos')" class="btn-action active" style="font-size:0.75rem;padding:4px 10px;margin:0 2px;">Todos</button>
+            <button onclick="filtrarListaFotos('confoto')" class="btn-action" style="font-size:0.75rem;padding:4px 10px;margin:0 2px;">Con Foto</button>
+            <button onclick="filtrarListaFotos('sinfoto')" class="btn-action" style="font-size:0.75rem;padding:4px 10px;margin:0 2px;">Sin Foto</button>
+        `;
+        container.appendChild(headerDiv);
+
+        // Lista
+        var listDiv = document.createElement('div');
+        listDiv.id = 'listaFotosItems';
+        container.appendChild(listDiv);
+
+        // Guardar items globalmente para filtrado
+        window._todosLosEncuestados = items;
+
+        renderizarListaEncuestados(items);
+
     } catch (e) {
         console.error('Error en cargarListaFotosAsignadas:', e);
     }
+}
+
+// Renderizar lista de encuestados
+function renderizarListaEncuestados(items) {
+    var listDiv = document.getElementById('listaFotosItems');
+    if (!listDiv) return;
+
+    listDiv.innerHTML = '';
+
+    items.forEach(function(item) {
+        var key = Object.keys(censoCache).find(function(k) { return censoCache[k] === item; });
+        var tipoDoc = item.tipoDocumento ? safeString(item.tipoDocumento).toUpperCase() : 'CÉDULA';
+        var tieneFoto = item.fotoUrl && item.fotoUrl.trim() !== '';
+
+        var div = document.createElement('div');
+        div.className = 'list-item' + (tieneFoto ? '' : ' sin-foto');
+        div.style.cssText = 'border-left: 4px solid ' + (tieneFoto ? '#28a745' : '#dc3545');
+        div.innerHTML = `
+            <div class="item-info" style="display:flex;align-items:center;gap:10px;">
+                ${tieneFoto ?
+                    '<img src="' + item.fotoUrl + '" style="width:40px;height:40px;border-radius:4px;object-fit:cover;">' :
+                    '<div style="width:40px;height:40px;border-radius:4px;background:#e9ecef;display:flex;align-items:center;justify-content:center;color:#999;font-size:0.7rem;"><i class="fas fa-camera"></i></div>'
+                }
+                <div>
+                    <span class="name">${safeString(item.nombre)}</span>
+                    <span class="detail">📋 ${tipoDoc}: ${safeString(item.cedula)} | ${safeString(item.sector)}, Bloque ${safeString(item.bloque)}</span>
+                    <span class="detail">🔢 N° Cuadernillo: ${item.numeroSecuencia || 0}</span>
+                    <span class="detail" style="color: ${tieneFoto ? 'green' : '#dc3545'};font-weight:600;">
+                        ${tieneFoto ? '<i class="fas fa-check-circle"></i> Con foto' : '<i class="fas fa-times-circle"></i> Sin foto'}
+                    </span>
+                </div>
+            </div>
+            <div class="item-actions">
+                <button class="${tieneFoto ? 'btn-edit' : 'btn-primary'}" onclick="cargarParaEditarFoto('${key}')" style="width:auto;padding:6px 12px;font-size:0.8rem;">
+                    <i class="fas fa-${tieneFoto ? 'edit' : 'camera'}"></i> ${tieneFoto ? 'Editar Foto' : 'Agregar Foto'}
+                </button>
+            </div>
+        `;
+        listDiv.appendChild(div);
+    });
+}
+
+// Filtrar lista de fotos
+function filtrarListaFotos(filtro) {
+    var items = window._todosLosEncuestados || [];
+    var filtrados = items;
+
+    if (filtro === 'confoto') {
+        filtrados = items.filter(function(d) { return d.fotoUrl && d.fotoUrl.trim() !== ''; });
+    } else if (filtro === 'sinfoto') {
+        filtrados = items.filter(function(d) { return !d.fotoUrl || d.fotoUrl.trim() === ''; });
+    }
+
+    // Actualizar botones activos
+    document.querySelectorAll('#listaFotosAsignadas .btn-action').forEach(function(btn) {
+        btn.classList.remove('active');
+    });
+    event.target.classList.add('active');
+
+    renderizarListaEncuestados(filtrados);
 }
 
 // Cargar ciudadano para editar su foto
